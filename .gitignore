@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+/data/
+BACKUPS_PRIVADOS/
+backups/
+node_modules/
+*.log
+*.zip
+.DS_Store

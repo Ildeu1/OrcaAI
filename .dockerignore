@@ -1,0 +1,15 @@
+**/.env
+**/.env.*
+!**/.env.example
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/*.json.bak
+**/*backup*.json
+**/BACKUPS_PRIVADOS/**
+**/backups/**
+**/node_modules/**
+**/*.zip
+**/*.log
+.git
+.gitignore

@@ -1,0 +1,14 @@
+{
+  "name": "orca-ai-piloto",
+  "version": "1.5.1",
+  "private": true,
+  "type": "module",
+  "description": "Orça.AI: piloto controlado mobile-first. Pix real desativado.",
+  "engines": {
+    "node": ">=22.16 <23"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node testes.mjs && node testes_v12.mjs && node testes_v13.mjs && node testes_hospedagem_v15.mjs && node testes_recuperacao.mjs"
+  }
+}

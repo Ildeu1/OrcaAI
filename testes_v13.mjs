@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {spawn,spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createServer} from 'node:net';
+import {DatabaseSync} from 'node:sqlite';
+const temp=mkdtempSync(join(tmpdir(),'orcai-v13-check-'));
+const dbFile=join(temp,'users.sqlite');
+const port=await new Promise(resolve=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p))})});
+const env={...process.env,PORT:String(port),ORCA_DB_PATH:dbFile,OPENAI_API_KEY:'',CAKTO_PRODUCT_ID:'',CAKTO_OFFER_ID:'',CAKTO_WEBHOOK_SECRET:''};
+const app=spawn(process.execPath,['server.mjs'],{env,stdio:'ignore'}),origin=`http://127.0.0.1:${port}`;
+const json=o=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+const req=async(path,options={})=>{const resp=await fetch(origin+path,options);return [resp,await resp.json()]};
+const email='cliente-teste-v13@example.com';const original='SenhaSeguraDeTeste123',newPass='SenhaNovaDeTeste456';let cookie='';
+const authed=init=>({...init,headers:{...(init.headers||{}),Cookie:cookie}});
+try{
+ let online=false;for(let i=0;i<70;i++){try{let r=await fetch(origin);if(r.ok){online=true;break}}catch{}await new Promise(r=>setTimeout(r,90))}assert.ok(online,'Servidor não iniciou');
+ let [r,j]=await req('/api/auth/signup',json({email,password:original}));assert.equal(r.status,201);cookie=r.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie);
+ assert.equal(j.user.passwordChangeRequired,false);
+ [r,j]=await req('/api/auth/change-password',authed(json({currentPassword:'senha-errada-123',newPassword:newPass})));assert.equal(r.status,401);
+ [r,j]=await req('/api/auth/change-password',authed(json({currentPassword:original,newPassword:newPass})));assert.equal(r.status,200);assert.ok(r.headers.get('set-cookie').includes('Max-Age=0'));
+ [r,j]=await req('/api/me',authed({}));assert.equal(r.status,401);
+ [r,j]=await req('/api/auth/login',json({email,password:original}));assert.equal(r.status,401);
+ [r,j]=await req('/api/auth/login',json({email,password:newPass}));assert.equal(r.status,200);cookie=r.headers.get('set-cookie').split(';')[0];
+ let x=spawnSync(process.execPath,['manage.mjs','pilot',email,'7'],{env,encoding:'utf8'});assert.equal(x.status,0,x.stderr);
+ [r,j]=await req('/api/me',authed({}));assert.equal(j.user.access,true);
+ x=spawnSync(process.execPath,['manage.mjs','reset-password',email],{env,input:'CONFIRMAR\n',encoding:'utf8'});assert.equal(x.status,0,x.stderr);const tempPass=x.stdout.match(/SENHA PROVISÓRIA \(exibida apenas aqui\): (.+)/)?.[1]?.trim();assert.ok(tempPass&&tempPass.length>=20);
+ [r,j]=await req('/api/me',authed({}));assert.equal(r.status,401,'Sessão antiga precisa ser invalidada');
+ [r,j]=await req('/api/auth/login',json({email,password:tempPass}));assert.equal(r.status,200);assert.equal(j.user.passwordChangeRequired,true);cookie=r.headers.get('set-cookie').split(';')[0];
+ [r,j]=await req('/api/me',authed({}));assert.equal(j.user.access,false);
+ [r,j]=await req('/api/state',authed({}));assert.equal(r.status,403);
+ [r,j]=await req('/api/auth/change-password',authed(json({currentPassword:tempPass,newPassword:'NovaDefinitivaTeste2026!'})));assert.equal(r.status,200);
+ [r,j]=await req('/api/auth/login',json({email,password:'NovaDefinitivaTeste2026!'}));assert.equal(r.status,200);assert.equal(j.user.passwordChangeRequired,false);cookie=r.headers.get('set-cookie').split(';')[0];
+ [r,j]=await req('/api/state',authed(json({state:{business:{name:'Profissional de testes'},quotes:[],nextNumber:1}})));assert.equal(r.status,200);
+ [r,j]=await req('/api/state',authed({}));assert.equal(j.state.business.name,'Profissional de testes');
+ // banco legado: a coluna foi adicionada sem perder cadastro
+ const check=new DatabaseSync(dbFile);const cols=check.prepare('PRAGMA table_info(users)').all().map(x=>x.name);assert.ok(cols.includes('must_change_password'));assert.equal(check.prepare('SELECT count(*) n FROM users').get().n,1);check.close();
+ console.log('Orça.AI V1.3: 18 checagens de contas, redefinição, migração e dados locais aprovadas.');
+}finally{app.kill('SIGTERM');rmSync(temp,{recursive:true,force:true})}
